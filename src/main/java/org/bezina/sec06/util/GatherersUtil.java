@@ -1,7 +1,10 @@
 package org.bezina.sec06.util;
 
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Gatherer;
 import java.util.stream.Gatherers;
@@ -36,4 +39,33 @@ public class GatherersUtil {
                 ExecuteConcurrentDelayError::finish
         );
     }
+
+
+    public static <T,R1, R2, R> Gatherer<T,?,R> aggregateConcurrent(Function<T,R1> function1,
+                                                            Function<T,R2> function2,
+                                                            BiFunction<R1,R2, R> biFunction
+                                                            ){
+        return Gatherer.ofSequential(
+                ()->{
+                    var executor = Executors.newVirtualThreadPerTaskExecutor();
+                    Function<T, R> function = (T t) -> {
+                        var future1 = executor.submit(() -> function1.apply(t));
+                        var future2 = executor.submit(() -> function2.apply(t));
+                        return biFunction.apply(getResult(future1), getResult(future2));
+                    };
+                    return new ExecuteConcurrent<T,R>(executor,function, 1000);
+                },
+                Gatherer.Integrator.ofGreedy(ExecuteConcurrent::integrate),
+                ExecuteConcurrent::finish
+        );
+    }
+
+    private static <R> R getResult(Future<R> future) {
+        try {
+            return future.get();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
 }
