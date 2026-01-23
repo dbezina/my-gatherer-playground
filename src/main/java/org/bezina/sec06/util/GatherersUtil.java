@@ -59,8 +59,26 @@ public class GatherersUtil {
                 ExecuteConcurrent::finish
         );
     }
+    public static <T, R> Gatherer<T,?,R> aggregateConcurrent( BiFunction<SubTaskExecutor,T, R> biFunction, int maxConcurrency
+    ){
+        return Gatherer.ofSequential(
+                ()->{
+                    var executor = Executors.newVirtualThreadPerTaskExecutor();
+                    var subTaskExecutor = new SubTaskExecutorImpl(executor);
+                    Function<T, R> function = (T t) -> {
+                        return biFunction.apply(subTaskExecutor,t);
+                    };
+                    return new ExecuteConcurrent<T,R>(executor,function, maxConcurrency);
+                },
+                Gatherer.Integrator.ofGreedy(ExecuteConcurrent::integrate),
+                ExecuteConcurrent::finish
+        );
+    }
+    public static <T, R> Gatherer<T,?,R> aggregateConcurrent( BiFunction<SubTaskExecutor,T, R> biFunction ) {
+        return aggregateConcurrent( biFunction, 1000);
+    }
 
-    private static <R> R getResult(Future<R> future) {
+        private static <R> R getResult(Future<R> future) {
         try {
             return future.get();
         } catch (Exception e) {
